@@ -1,0 +1,85 @@
+# ============================================================================
+# IHS KOMBİ & HT400 ODA TERMOSTATI - HOME ASSISTANT ENTEGRASYON PAKETİ
+# ============================================================================
+# NOT: Cihazları ESPHome entegrasyonu ile eklediğinizde oluşan tam Entity ID
+# isimlerini "Ayarlar -> Cihazlar ve Hizmetler -> ESPHome" altından görebilirsiniz.
+#
+# Genellikle oluşan varsayılan Entity ID'ler:
+# - Oda Sıcaklığı      : sensor.ihs_ht400_oda_termostati_oda_sicakligi
+# - Isıtma İsteği      : switch.ihs_ht400_oda_termostati_kombi_isitma_istegi
+# - Yerleşik Termostat : climate.ihs_ht400_oda_termostati_ihs_oda_termostati
+# - Kombi Rölesi (Ana) : switch.ihs_kombi_role_modulu_kombi_rolesi_ana_tetik
+# ============================================================================
+
+# YÖNTEM 1: Tek Bir Otomasyon İle Oda Termostatı ve Kombi Rölesini Eşitleme
+# (Ayarlar -> Otomasyonlar -> + Otomasyon Oluştur -> Sağ üst ⋮ -> YAML olarak düzenle
+# ekranına aşağıdaki "alias:" ile başlayan bloğu doğrudan yapıştırabilirsiniz)
+
+automation:
+  - id: "ihs_kombi_termostat_senkronizasyonu"
+    alias: "IHS Kombi - Oda Termostati ve Role Senkronizasyonu"
+    description: "HT400 isitma istegine gore ESP-01S kombi rolesini acar/kapatir ve baglanti koparsa guvenlige alir"
+    mode: restart
+    trigger:
+      - platform: state
+        entity_id:
+          - switch.ihs_ht400_oda_termostati_kombi_isitma_istegi
+          - switch.ht400_oda_termostati_kombi_isitma_istegi
+        to: "on"
+        id: "isitma_ac"
+      - platform: state
+        entity_id:
+          - switch.ihs_ht400_oda_termostati_kombi_isitma_istegi
+          - switch.ht400_oda_termostati_kombi_isitma_istegi
+        to: "off"
+        id: "isitma_kapat"
+      - platform: state
+        entity_id:
+          - sensor.ihs_ht400_oda_termostati_oda_sicakligi
+          - sensor.ht400_oda_termostati_oda_sicakligi
+        to: "unavailable"
+        for:
+          minutes: 10
+        id: "guvenlik_kapat"
+    action:
+      - choose:
+          - conditions:
+              - condition: trigger
+                id: "isitma_ac"
+            sequence:
+              - service: switch.turn_on
+                target:
+                  entity_id:
+                    - switch.ihs_kombi_role_modulu_kombi_rolesi_ana_tetik
+          - conditions:
+              - condition: trigger
+                id:
+                  - "isitma_kapat"
+                  - "guvenlik_kapat"
+            sequence:
+              - service: switch.turn_off
+                target:
+                  entity_id:
+                    - switch.ihs_kombi_role_modulu_kombi_rolesi_ana_tetik
+
+# YÖNTEM 2 (İsteğe Bağlı - configuration.yaml için):
+# Home Assistant Yerleşik Generic Thermostat
+climate:
+  - platform: generic_thermostat
+    name: "Ev Kombi Termostati (Merkezi)"
+    heater: switch.ihs_kombi_role_modulu_kombi_rolesi_ana_tetik
+    target_sensor: sensor.ihs_ht400_oda_termostati_oda_sicakligi
+    min_temp: 15
+    max_temp: 30
+    ac_mode: false
+    target_temp: 22.0
+    cold_tolerance: 0.2
+    hot_tolerance: 0.2
+    min_cycle_duration:
+      minutes: 2
+    keep_alive:
+      minutes: 3
+    initial_hvac_mode: "heat"
+    away_temp: 19.0
+    comfort_temp: 22.0
+    sleep_temp: 20.5

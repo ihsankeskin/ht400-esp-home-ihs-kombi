@@ -1,0 +1,96 @@
+esphome:
+  name: esp01s-kombi-role
+  friendly_name: "IHS Kombi Role Modulu"
+  on_boot:
+    priority: 600
+    then:
+      - switch.turn_off: kombi_rolesi
+
+esp8266:
+  board: esp01_1m
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: "Kombi-Role-Setup"
+    password: "ht400setup"
+
+captive_portal:
+
+# Home Assistant Native API
+api:
+
+# Kablosuz Güncelleme (OTA)
+ota:
+  - platform: esphome
+
+# Yerel Web Arayüzü (Tarayıcıdan Kontrol ve /update)
+web_server:
+  port: 80
+
+# Seri Portlu (STC15) ESP-01 Röle Modülleri İçin 9600 Baud UART Desteği
+uart:
+  id: "relay_uart"
+  baud_rate: 9600
+  tx_pin: 1
+  rx_pin: 3
+
+logger:
+  baud_rate: 0
+
+output:
+  # Standart ESP-01S Röle Modülü (GPIO0, Active-Low)
+  - platform: gpio
+    id: gpio0_relay_out
+    pin:
+      number: GPIO0
+      inverted: true
+
+  # ESP-01S Üzerindeki Dahili Mavi Durum LED'i (GPIO2, Active-Low)
+  - platform: gpio
+    id: gpio2_status_led
+    pin:
+      number: GPIO2
+      inverted: true
+
+switch:
+  # Ana Kombi Tetikleyici Röle (Hem GPIO0 Active-Low hem Seri Röle Protokolünü aynı anda tetikler)
+  - platform: template
+    id: "kombi_rolesi"
+    name: "Kombi Rolesi (Ana Tetik)"
+    icon: "mdi:fire"
+    restore_mode: ALWAYS_OFF
+    optimistic: true
+    turn_on_action:
+      - output.turn_on: gpio0_relay_out
+      - output.turn_on: gpio2_status_led
+      - uart.write: [0xA0, 0x01, 0x01, 0xA2]
+    turn_off_action:
+      - output.turn_off: gpio0_relay_out
+      - output.turn_off: gpio2_status_led
+      - uart.write: [0xA0, 0x01, 0x00, 0xA1]
+
+  # Bazı ESP-01 röle kartlarında GPIO0 Active-High çalışır; test/alternatif için:
+  - platform: template
+    id: "kombi_rolesi_active_high"
+    name: "Kombi Rolesi (Alternatif Active-High)"
+    icon: "mdi:electric-switch"
+    restore_mode: ALWAYS_OFF
+    optimistic: true
+    turn_on_action:
+      - output.turn_off: gpio0_relay_out
+      - output.turn_on: gpio2_status_led
+    turn_off_action:
+      - output.turn_on: gpio0_relay_out
+      - output.turn_off: gpio2_status_led
+
+sensor:
+  - platform: wifi_signal
+    name: "Kombi Role WiFi Sinyali"
+    update_interval: 30s
+
+  - platform: uptime
+    name: "Kombi Role Calisma Suresi"
+    update_interval: 60s
+

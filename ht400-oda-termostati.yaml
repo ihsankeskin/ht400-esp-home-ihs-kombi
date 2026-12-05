@@ -1,0 +1,130 @@
+esphome:
+  name: ht400-oda-termostati
+  friendly_name: "IHS HT400 Oda Termostati"
+
+esp8266:
+  board: esp01_1m
+
+external_components:
+  - source:
+      type: local
+      path: components
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: "HT400-Termostat-Setup"
+    password: "ht400setup"
+
+captive_portal:
+
+# Home Assistant Native API
+api:
+
+# Kablosuz Güncelleme (OTA)
+ota:
+  - platform: esphome
+
+# Yerel Web Arayüzü (Tarayıcıdan Kontrol ve /update)
+web_server:
+  port: 80
+
+# ATmega328PB ile 9600 Baud UART İletişimi
+uart:
+  id: "uart_bus"
+  baud_rate: 9600
+  tx_pin: 1
+  rx_pin: 3
+
+logger:
+  baud_rate: 0
+
+ht400:
+  id: "ht400_id"
+
+sensor:
+  - platform: "ht400"
+    id: "room_temperature"
+    name: "Oda Sicakligi"
+    accuracy_decimals: 2
+    filters:
+      - filter_out: 256.256
+      # Doğrulanmış HT400 NTC Kalibrasyon Eğrisi (17.73 -> 7.65°C, 31.28 -> 21.81°C)
+      - calibrate_linear:
+          - 17.73 -> 7.65
+          - 31.28 -> 21.81
+      - sliding_window_moving_average:
+          window_size: 6
+          send_every: 2
+          send_first_at: 1
+
+  - platform: wifi_signal
+    name: "Termostat WiFi Sinyali"
+    update_interval: 30s
+
+  - platform: uptime
+    name: "Termostat Calisma Suresi"
+    update_interval: 60s
+
+switch:
+  - platform: "ht400"
+    id: "heater"
+    name: "Kombi Isitma Istegi"
+    on_turn_on:
+      then:
+        - lambda: 'id(ht400_id).set_led_state(1);'
+    on_turn_off:
+      then:
+        - lambda: 'id(ht400_id).set_led_state(8);'
+
+  - platform: template
+    name: "Termostat Yesil LED"
+    id: "led_green"
+    optimistic: true
+    on_turn_on:
+      then:
+        - lambda: 'id(ht400_id).set_led_state(8);'
+    on_turn_off:
+      then:
+        - lambda: 'id(ht400_id).set_led_state(0);'
+
+  - platform: template
+    name: "RF Eslestirme Sinyali (Yedek)"
+    id: "pairing"
+    optimistic: true
+    on_turn_on:
+      then:
+        - lambda: 'id(ht400_id).pair();'
+        - delay: 500ms
+        - switch.turn_off: pairing
+
+climate:
+  - platform: thermostat
+    name: "IHS Oda Termostati"
+    id: "ihs_termostat"
+    sensor: room_temperature
+    min_heating_off_time: 60s
+    min_heating_run_time: 60s
+    min_idle_time: 30s
+    default_preset: Konfor
+    heat_deadband: 0.2
+    heat_overrun: 0.2
+    visual:
+      min_temperature: 15.0
+      max_temperature: 30.0
+      temperature_step: 0.5
+    heat_action:
+      - switch.turn_on: heater
+    idle_action:
+      - switch.turn_off: heater
+    preset:
+      - name: Konfor
+        default_target_temperature_low: 22.0
+      - name: Ekonomi
+        default_target_temperature_low: 19.5
+      - name: Gece
+        default_target_temperature_low: 20.5
+      - name: Yuksek
+        default_target_temperature_low: 24.0
+
